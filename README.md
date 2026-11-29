@@ -4,11 +4,12 @@
 
 ## Features
 
-- **Syntax highlighting** via [mach-tree-sitter](https://github.com/briar-systems/mach-tree-sitter)
-- **Auto-indentation** for blocks, records, unions, parameter lists, and initializer lists
-- **Bracket matching** and auto-closing for `{}`, `[]`, `()`, `""`, `''`
+- **Syntax highlighting** for Mach 7 via [mach-tree-sitter](https://github.com/briar-systems/mach-tree-sitter)
+- **Outline** of functions, records, unions, tags and their cases, type aliases, module-level `val` and `var`, tests, and `fwd` re-exports
+- **Auto-indentation** for blocks, records, unions, tags, initializer lists, parameter and argument lists, decorators, and `asm` bodies
+- **Bracket matching** for `{}`, `[]`, `()` and `#[ ]`, and auto-closing for `{}`, `[]`, `()`, `""`, `''`
 - **Comment toggling** with `#`
-- **LSP integration** with [mach-lsp](https://github.com/briar-systems/mach-lsp) (when available on `$PATH`)
+- **LSP integration** with [mach-lsp](https://github.com/briar-systems/mach-lsp), downloaded for you or taken from `$PATH`
 
 ## Installation
 
@@ -43,7 +44,7 @@ To use your own build instead, build `mach-lsp` from source:
 ```bash
 git clone https://github.com/briar-systems/mach-lsp.git
 cd mach-lsp
-mach dep pull
+mach dep pull .
 mach build .
 ```
 
@@ -125,27 +126,27 @@ To use a specific build of `mls`, set its path in your Zed `settings.json`:
 | key | value | environment fallback |
 | --- | --- | --- |
 | `trace` | `"off"`, `"messages"` (what each message is, no contents) or `"bodies"` (also message contents, which include your source code) | `MLS_TRACE` |
-| `traceFile` | an absolute path the trace is appended to. Without it or `MLS_TRACE_FILE`, the trace goes to `/tmp/mach-lsp.log` | `MLS_TRACE_FILE` |
+| `traceFile` | the file the trace is appended to, a relative path being under the workspace root. Without it or `MLS_TRACE_FILE`, the trace goes to the server's stderr, which Zed shows in its language server log | `MLS_TRACE_FILE` |
 | `requestDeadlineMs` | how long a request may wait on analysis before the server gives up on it, at least `1000` | `MLS_REQUEST_DEADLINE_MS` |
 
 An option takes precedence over its environment variable, which takes precedence over the server's default. Nothing is traced unless `trace` or `MLS_TRACE` turns it on. An unknown key or an unusable value is ignored, noted in the trace, and never stops the server from starting.
 
-Leave `requestDeadlineMs` unset unless you have a reason to change it. In mach-lsp 0.20.0, a deadline shorter than the time your project takes to load stops the language server altogether.
+Leave `requestDeadlineMs` unset unless you have a reason to change it. Past the deadline the server cancels the waiting requests and restarts its analysis worker. Loading a project does not count against it.
 
 The server does not read `lsp.mls.settings`, so options placed there have no effect.
 
 ### Compiler Compatibility
 
-`mls` contains the Mach compiler, linked from one mach release. `mls --version` names it, for example `mls 0.20.0 (mach 5.4.0)`.
+`mls` contains the Mach compiler, linked from one mach release. `mls --version` names it, for example `mls 3.0.0 (mach 7.0.0)`.
 
 A project states the compilers it builds with as `[project].mach` in its `mach.toml`:
 
 ```toml
 [project]
-mach = "^5.4"
+mach = "^7"
 ```
 
-When the linked compiler is outside that range, or outside a range one of the project's dependencies states, `mls` does not load the project. It reports why as an error on `mach.toml`, naming the dependency chain, and shows it as a notification. A `mach.toml` without the key loads, with a warning that gives the line to add. Both are reported on `mach.toml` itself, so they appear in the project diagnostics panel and when you open that file, and they clear once you save the fix.
+When the linked compiler is outside that range, or outside a range one of the project's dependencies states, `mls` does not load the project. It reports why as an error on `mach.toml`, naming the dependency chain, and shows it as a notification. A root `mach.toml` without the key is refused the same way, naming the key. Both are reported on `mach.toml` itself, so they appear in the project diagnostics panel and when you open that file, and they clear once you save the fix.
 
 The extension reads these ranges before it installs `mls`. It collects `[project].mach` from the `mach.toml` at the root of your Zed project and from every dependency it can reach (`dep/<id>/mach.toml` for a git dependency, the declared directory for a path dependency). Then it installs the newest mach-lsp release whose compiler satisfies all of them. Each release publishes `RELEASES.json`, which maps every mach-lsp version to the compiler it links, so no other release needs downloading to decide. When no release satisfies the ranges, or a range does not parse, the extension installs the newest release, and `mls` reports the problem on `mach.toml`. The choice is made once per project when its language server starts, so restart the server (`editor: restart language server`) after changing a range. An `mls` from your settings or `$PATH` is used as it is, whatever it links.
 
@@ -167,7 +168,8 @@ mach-zed/
 │       ├── brackets.scm        # Bracket matching queries
 │       ├── highlights.scm      # Syntax highlighting queries
 │       ├── indents.scm         # Auto-indentation queries
-│       └── outline.scm         # Document outline queries
+│       ├── outline.scm         # Document outline queries
+│       └── overrides.scm       # String and comment scopes for auto-closing
 ├── CHANGELOG.md
 └── README.md
 ```
@@ -191,43 +193,15 @@ If none of these succeed, Zed shows the reason in the language server status.
 3. For grammar changes, update `mach-tree-sitter` and bump the `rev` in `[grammars.mach]` of `extension.toml`.
 4. For LSP integration changes, edit `src/lib.rs` and rebuild the WASM component.
 
-> **Highlight queries are coupled to the grammar.** A query may only reference
-> node types and tokens that the pinned `mach-tree-sitter` revision actually
-> produces — referencing a node or token the grammar does not emit makes Zed
-> drop the entire query file. So query updates for new syntax must land
-> *together with* a grammar bump, never ahead of one. Validate every query file
-> against the pinned grammar before committing (`tree-sitter query <file>.scm
-> sample.mach` must exit cleanly for each).
->
-> The grammar now matches the authoritative `doc/language/grammar.md`, and the
-> queries cover the full surface, including:
->
-> - `:~` bit-reinterpret and `::` value casts — `(cast_expression operator: _
->   @operator)`.
-> - `fwd` re-export declarations — `"fwd" @keyword`, plus a
->   `forward_declaration` outline item and alias highlight.
-> - `$`-prefixed comptime value parameters / fields (`fun f($x: T)`, `$tag: T;`)
->   — `(parameter comptime: "$" ...)` and `(field_declaration comptime: "$"
->   ...)`.
-> - The `asm <isa> { ... }` ISA-tag form — `(asm_statement isa: (identifier))`
->   and `(asm_statement body: (asm_body))`; the raw body is one `asm_body` node.
-> - `#[attr]` decorators (`#[symbol("...")]`, `#[inline]`, `#[align(expr)]`,
->   `#[section(...)]`, `#[library(...)]`) — `(decorator "#[" name: (identifier)
->   @attribute)`; argument expressions keep their own highlights.
-> - Comptime variadic packs — `(pack_parameter name: (identifier))` for `va: ...`,
->   the `$each a in va { ... }` unroll (`comptime_each_statement`, `$`/`each`/`in`
->   keywords), and the `va...` `pack_spread_expression` ellipsis.
-> - Secret values: `^T` is a `secret_type` with its marker highlighted as a type
->   qualifier, while `value:^T` is a `secret_strip_expression` with its operator
->   highlighted as an operator.
-> - `#[attr]` annotations: both `#[` and `]` are `punctuation.special`. The
->   decorator query follows the broad bracket captures so they do not overwrite
->   the closing delimiter's annotation highlight.
->
-> Note `pub` / `ext` are repeatable `modifiers` children of each declaration
-> (there is no `public_declaration` or `extern_declaration` node), and there is
-> no method-receiver syntax. `&` is the bitwise-AND operator, so it highlights as
-> an operator rather than a pointer sigil.
+Highlight queries are coupled to the grammar. A query may only name node types, fields and tokens the pinned `mach-tree-sitter` revision produces, and one that names anything else makes Zed drop the whole file, taking all highlighting with it. So a query for new syntax lands together with the grammar bump that introduces it, never ahead of one. CI compiles every query against the pinned grammar, and locally each must pass `tree-sitter query --grammar-path <mach-tree-sitter checkout> <file>.scm <sample>.mach`.
+
+The grammar's own `queries/highlights.scm` is the reference for how its nodes are meant to be captured. This extension carries its own copy because Zed uses its own capture names (`@keyword`, `@type`, `@variant`, `@variable.special`, `@embedded` and so on). A few grammar facts shape the queries:
+
+- Primitive types are `type_identifier` nodes like any other type, told apart by spelling (`u1`, the integer widths through `u512`/`i512`, `f16`/`f32`/`f64`, `ptr`, and vectors such as `f32x4`).
+- A comptime name (`$mach`, `$size_of`) is a `comptime_identifier`. As the function of a call it is an intrinsic, otherwise a comptime read, so no list of intrinsics is kept here.
+- An `asm` block is an `asm_head` (masc's selection) and one raw `asm_body`, so `{name}` operands inside it are not separate nodes.
+- A comment is one `comment` node, with no doc comment kind.
+- Later patterns take precedence over earlier ones on the same node.
 
 ## License
 
