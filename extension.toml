@@ -8,7 +8,7 @@ repository = "https://github.com/briar-systems/mach-zed"
 
 [grammars.mach]
 repository = "https://github.com/briar-systems/mach-tree-sitter"
-rev = "332a77759a39bdfcc69546735fdef1b96eb7f788"
+rev = "614addc44cebe60fbd36849c16dea259f29faf0c"
 
 [language_servers.mls]
 name = "Mach Language Server"
