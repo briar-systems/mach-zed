@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-29
+
+### Added
+- Mach 7.4 syntax highlighting. Newly highlighted:
+  - decorators `#[name(...)]`, including dotted names such as `#[gpu.storage(0, 0)]`
+  - comptime keywords `$if`, `$or` and `$each ... in`, intrinsic calls such as
+    `$size_of(T)` and `$error("...")`, and comptime reads such as
+    `$mach.build.sys`
+  - `fin` and `sel`, with the case named by `sel` highlighted as a tag case
+  - tag cases where they are declared, in their variant colour
+  - primitive types by name, including `u1`, the wide integers `u256`, `i256`,
+    `u512` and `i512`, `f16`, `ptr`, and vector types such as `f32x4`
+  - the secret marker in `^T` and the casts `::`, `:~` and `:>`
+  - inline assembly heads such as `x86-64` or `armv8-a`, and the assembly body
+    as embedded text
+  - `=` in a `val` or `var` declaration, and multiline `\\` strings (#69).
+- Typing a quote inside a string or comment no longer auto-closes it (#69).
+- `$` is part of a word, so double-clicking `$size_of` selects all of it (#69).
+
+### Changed
+- The grammar is pinned to mach-tree-sitter v0.8.0, which parses Mach 7.4.0
+  (#69).
+- The outline shows each item with its keyword and `pub` or `ext`, and lists
+  `val` and `var` only at module level, including inside `$if` arms, instead of
+  every local variable (#69).
+- Lines inside parenthesized expressions, decorator arguments, index
+  expressions and `asm` blocks indent (#69).
+- The extension needs no particular language server version. For Mach 7.3 and
+  7.4 projects it works best with mls 3.1.0 or later, which the extension
+  downloads when no `mls` is set in settings or found on `$PATH` (#69).
+
 ## [0.10.0] - 2026-09-26
 
 ### Added
@@ -185,7 +216,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The bare `*` and `&` sigils highlight, so pointer types render.
 
-[Unreleased]: https://github.com/briar-systems/mach-zed/compare/v0.10.0...dev
+[Unreleased]: https://github.com/briar-systems/mach-zed/compare/v0.11.0...dev
+[0.11.0]: https://github.com/briar-systems/mach-zed/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/briar-systems/mach-zed/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/briar-systems/mach-zed/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/briar-systems/mach-zed/compare/v0.9.0...v0.9.1
