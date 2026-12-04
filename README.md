@@ -9,7 +9,7 @@
 - **Auto-indentation** for blocks, records, unions, tags, initializer lists, parameter and argument lists, decorators, and `asm` bodies
 - **Bracket matching** for `{}`, `[]`, `()` and `#[ ]`, and auto-closing for `{}`, `[]`, `()`, `""`, `''`
 - **Comment toggling** with `#`
-- **LSP integration** with [mach-lsp](https://github.com/briar-systems/mach-lsp), downloaded for you or taken from `$PATH`
+- **LSP integration** with `mach lsp`, the language server in the [Mach compiler](https://github.com/briar-systems/mach) you have installed
 
 ## Installation
 
@@ -29,30 +29,16 @@ In Zed, run `zed: install dev extension` from the command palette and select the
 
 ## Language Server
 
-The extension starts `mls`, the [mach-lsp](https://github.com/briar-systems/mach-lsp) server. When you open a `.mach` file, Zed resolves it in this order:
+The language server is the Mach compiler itself. The extension starts it as `mach lsp`, so the server reads your source and `mach.toml` exactly as `mach build` does, and it is never a version behind the compiler you build with. It needs mach 7.10 or later.
+
+When you open a `.mach` file, Zed resolves the compiler in this order:
 
 1. The binary path in your Zed settings (see [Configuration](#configuration) below).
-2. `mls` on your `$PATH`.
-3. A prebuilt `mls` downloaded from the latest mach-lsp release.
+2. `mach` on your `$PATH`.
 
-The download needs no setup. The extension picks the newest mach-lsp release whose compiler your project accepts (see [Compiler Compatibility](#compiler-compatibility)). It fetches that release's archive for your platform and keeps it in the extension's work directory as `mls-<version>/`. A newer mach-lsp release is picked up the next time Zed loads the extension. A copy no project has used for 30 days is removed. When GitHub cannot be reached, the extension chooses among the copies already downloaded. Prebuilt binaries exist for x86_64 and aarch64 Linux, x86_64 and aarch64 macOS, and x86_64 Windows. On any other platform, put `mls` on your `$PATH` or set its path in settings.
+Nothing is downloaded. With no `mach` found, Zed shows that in the language server status. Install a [mach release](https://github.com/briar-systems/mach/releases), or point the settings at a compiler you built.
 
-### Building mach-lsp
-
-To use your own build instead, build `mach-lsp` from source:
-
-```bash
-git clone https://github.com/briar-systems/mach-lsp.git
-cd mach-lsp
-mach dep pull .
-mach build .
-```
-
-The binary will be at `out/{target}/{profile}/bin/mls` (e.g. `out/linux-x86_64/debug/bin/mls` for a default debug build on Linux). Put it on your `$PATH` or point the settings at it:
-
-```bash
-install -Dm755 out/linux-x86_64/debug/bin/mls ~/.local/bin/mls
-```
+Versions of this extension before 0.12 started `mls`, a separate server from [mach-lsp](https://github.com/briar-systems/mach-lsp), and downloaded it for you. Those downloads are removed from the extension's work directory the first time this version loads.
 
 ### Building the WASM Extension
 
@@ -90,33 +76,35 @@ You can customize Mach-specific editor settings in your Zed `settings.json`:
 
 ### Language Server Binary
 
-To use a specific build of `mls`, set its path in your Zed `settings.json`:
+To use a specific compiler, set its path in your Zed `settings.json`:
 
 ```json
 {
     "lsp": {
-        "mls": {
+        "mach-lsp": {
             "binary": {
-                "path": "/absolute/path/to/mls"
+                "path": "/absolute/path/to/mach"
             }
         }
     }
 }
 ```
 
-`mls` takes no arguments, so leave `binary.arguments` unset.
+The extension passes the argument `lsp`. Leave `binary.arguments` unset: when you set it, your arguments replace that one.
+
+The settings key was `lsp.mls` before 0.12. Settings under the old key are no longer read, so move them to `lsp.mach-lsp`.
 
 ### Language Server Options
 
-`mls` reads its options once, when it starts. Set them under `lsp.mls.initialization_options`. Zed passes them to the server unchanged and restarts it when they change:
+The server reads its options once, when it starts. Set them under `lsp.mach-lsp.initialization_options`. Zed passes them to the server unchanged and restarts it when they change:
 
 ```json
 {
     "lsp": {
-        "mls": {
+        "mach-lsp": {
             "initialization_options": {
                 "trace": "messages",
-                "traceFile": "/home/me/mls.log"
+                "traceFile": "/home/me/mach-lsp.log"
             }
         }
     }
@@ -125,30 +113,19 @@ To use a specific build of `mls`, set its path in your Zed `settings.json`:
 
 | key | value | environment fallback |
 | --- | --- | --- |
-| `trace` | `"off"`, `"messages"` (what each message is, no contents) or `"bodies"` (also message contents, which include your source code) | `MLS_TRACE` |
-| `traceFile` | the file the trace is appended to, a relative path being under the workspace root. Without it or `MLS_TRACE_FILE`, the trace goes to the server's stderr, which Zed shows in its language server log | `MLS_TRACE_FILE` |
-| `requestDeadlineMs` | how long a request may wait on analysis before the server gives up on it, at least `1000` | `MLS_REQUEST_DEADLINE_MS` |
+| `trace` | `"off"`, `"messages"` (what each message is, no contents) or `"bodies"` (also message contents, which include your source code) | `MACH_LSP_TRACE` |
+| `traceFile` | the file the trace is appended to, a relative path being under the workspace root. Without it or `MACH_LSP_TRACE_FILE`, the trace goes to the server's stderr, which Zed shows in its language server log | `MACH_LSP_TRACE_FILE` |
+| `requestDeadlineMs` | how long a request may wait on analysis before the server gives up on it, at least `1000` | `MACH_LSP_REQUEST_DEADLINE_MS` |
 
-An option takes precedence over its environment variable, which takes precedence over the server's default. Nothing is traced unless `trace` or `MLS_TRACE` turns it on. An unknown key or an unusable value is ignored, noted in the trace, and never stops the server from starting.
+An option takes precedence over its environment variable, which takes precedence over the server's default. Nothing is traced unless `trace` or `MACH_LSP_TRACE` turns it on. An unknown key or an unusable value is ignored, noted in the trace, and never stops the server from starting.
 
 Leave `requestDeadlineMs` unset unless you have a reason to change it. Past the deadline the server cancels the waiting requests and restarts its analysis worker. Loading a project does not count against it.
 
-The server does not read `lsp.mls.settings`, so options placed there have no effect.
+The server does not read `lsp.mach-lsp.settings`, so options placed there have no effect.
 
 ### Compiler Compatibility
 
-`mls` contains the Mach compiler, linked from one mach release. `mls --version` names it, for example `mls 3.0.0 (mach 7.0.0)`.
-
-A project states the compilers it builds with as `[project].mach` in its `mach.toml`:
-
-```toml
-[project]
-mach = "^7"
-```
-
-When the linked compiler is outside that range, or outside a range one of the project's dependencies states, `mls` does not load the project. It reports why as an error on `mach.toml`, naming the dependency chain, and shows it as a notification. A root `mach.toml` without the key is refused the same way, naming the key. Both are reported on `mach.toml` itself, so they appear in the project diagnostics panel and when you open that file, and they clear once you save the fix.
-
-The extension reads these ranges before it installs `mls`. It collects `[project].mach` from the `mach.toml` at the root of your Zed project and from every dependency it can reach (`dep/<id>/mach.toml` for a git dependency, the declared directory for a path dependency). Then it installs the newest mach-lsp release whose compiler satisfies all of them. Each release publishes `RELEASES.json`, which maps every mach-lsp version to the compiler it links, so no other release needs downloading to decide. When no release satisfies the ranges, or a range does not parse, the extension installs the newest release, and `mls` reports the problem on `mach.toml`. The choice is made once per project when its language server starts, so restart the server (`editor: restart language server`) after changing a range. An `mls` from your settings or `$PATH` is used as it is, whatever it links.
+A project states the compilers it builds with as `[project].mach` in its `mach.toml`. The server is the compiler on your `$PATH`, so a project it refuses to load is one `mach build` refuses too, for the same reason. It reports why as an error on `mach.toml` and as a notification, and the error clears once you save the fix or install a compiler the project accepts.
 
 ## Project Structure
 
@@ -158,10 +135,7 @@ mach-zed/
 ├── extension.toml              # Extension manifest (grammars, LSP, metadata)
 ├── Cargo.toml                  # Rust WASM extension build configuration
 ├── src/
-│   ├── lib.rs                  # WASM extension entry point (language_server_command)
-│   ├── compat.rs               # dependency closure ranges and mls release selection
-│   ├── install.rs              # mls release asset naming and install layout
-│   └── semver.rs               # mach version and range grammar
+│   └── lib.rs                  # WASM extension entry point (language_server_command)
 ├── languages/
 │   └── mach/
 │       ├── config.toml         # Language configuration (brackets, comments, etc.)
@@ -178,13 +152,12 @@ mach-zed/
 
 Zed extensions with language server support require a Rust WASM component that implements the `Extension` trait from `zed_extension_api`. The key method is `language_server_command`, which returns the command Zed should execute to start the LSP.
 
-The extension resolves the `mls` binary in this order:
+The extension resolves the compiler in this order and starts it with the argument `lsp`:
 
-1. **User settings**: `lsp.mls.binary.path` in Zed's `settings.json`
-2. **System PATH**: `worktree.which("mls")` searches `$PATH`
-3. **Release download**: the newest [mach-lsp release](https://github.com/briar-systems/mach-lsp/releases) whose compiler satisfies the project's dependency closure, found through the latest release's `RELEASES.json` (`src/compat.rs`, with ranges parsed by `src/semver.rs` to the grammar in mach's `doc/language/manifest.md`). Its asset for the current platform, named by mach-lsp's release asset contract, is extracted by Zed and installed atomically into `mls-<version>/` (`src/install.rs`). A latest release without a valid `RELEASES.json` that lists itself is reported as an error, not worked around
+1. **User settings**: `lsp.mach-lsp.binary.path` in Zed's `settings.json`
+2. **System PATH**: `worktree.which("mach")` searches `$PATH`
 
-If none of these succeed, Zed shows the reason in the language server status.
+If neither succeeds, Zed shows the reason in the language server status.
 
 ## Contributing
 
