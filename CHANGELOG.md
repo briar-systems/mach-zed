@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-04
+
+### Changed
+- Breaking: the language server is the Mach compiler itself, started as
+  `mach lsp`. The extension no longer starts or downloads `mls`, so the server
+  is never a version behind the compiler you build with. It needs mach 7.10 or
+  later on `$PATH`, or named in settings, and with none found Zed says so in
+  the language server status (#73).
+- Breaking: the language server's id is `mach-lsp`, so its settings are under
+  `lsp.mach-lsp` where they were under `lsp.mls`. `binary.path` names the
+  compiler, and `binary.arguments` replaces the `lsp` argument when set (#73).
+
+### Removed
+- The `mls` download, the compatibility table it was chosen from, and the
+  per-project version check. The `mls` builds an earlier version downloaded are
+  deleted from the extension's work directory the first time this one loads
+  (#73).
+
 ## [0.11.0] - 2026-11-29
 
 ### Added
@@ -216,7 +234,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The bare `*` and `&` sigils highlight, so pointer types render.
 
-[Unreleased]: https://github.com/briar-systems/mach-zed/compare/v0.11.0...dev
+[Unreleased]: https://github.com/briar-systems/mach-zed/compare/v0.12.0...dev
+[0.12.0]: https://github.com/briar-systems/mach-zed/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/briar-systems/mach-zed/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/briar-systems/mach-zed/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/briar-systems/mach-zed/compare/v0.9.1...v0.9.2
