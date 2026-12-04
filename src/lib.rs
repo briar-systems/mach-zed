@@ -1,246 +1,67 @@
-mod compat;
-mod install;
-mod semver;
-
-use std::collections::HashSet;
 use std::fs;
-use std::time::SystemTime;
 
-use compat::Catalog;
 use zed_extension_api::{
-    self as zed, process::Command, settings::LspSettings, DownloadedFileType, GithubReleaseOptions,
-    LanguageServerId, LanguageServerInstallationStatus, Result,
+    self as zed, process::Command, settings::LspSettings, LanguageServerId, Result,
 };
 
-// the last catalog fetched, kept for choosing among installed versions offline
-const SAVED_CATALOG: &str = "releases.json";
+// the compiler's command that serves the Language Server Protocol
+const SERVE: &str = "lsp";
 
-#[derive(Default)]
-struct MachExtension {
-    // the release catalog, fetched once per session
-    catalog: Option<Catalog>,
-    // install dirs this session has handed out, which pruning never removes
-    used: HashSet<String>,
+// what earlier versions kept in the work dir: a downloaded server per version and its release catalog
+const DOWNLOAD_PREFIX: &str = "mls-";
+const DOWNLOAD_CATALOG: &str = "releases.json";
+
+struct MachExtension;
+
+// whether a work dir entry is a download of an earlier version, which nothing starts any more
+fn is_download(name: &str) -> bool {
+    name.starts_with(DOWNLOAD_PREFIX) || name.starts_with(DOWNLOAD_CATALOG)
 }
 
-impl MachExtension {
-    // a release mls in the extension work dir that links a compiler the worktree's project accepts
-    fn downloaded_binary(
-        &mut self,
-        id: &LanguageServerId,
-        worktree: &zed::Worktree,
-    ) -> Result<String> {
-        let path = self.resolve_download(id, worktree).inspect_err(|e| {
-            zed::set_language_server_installation_status(
-                id,
-                &LanguageServerInstallationStatus::Failed(e.clone()),
-            )
-        })?;
-        zed::set_language_server_installation_status(id, &LanguageServerInstallationStatus::None);
-        Ok(path)
-    }
-
-    fn resolve_download(
-        &mut self,
-        id: &LanguageServerId,
-        worktree: &zed::Worktree,
-    ) -> Result<String> {
-        let (os, arch) = zed::current_platform();
-        let target = install::target(os, arch).ok_or_else(|| {
-            format!(
-                "mach-lsp ships no mls binary for {os:?} {arch:?}. \
-                 Put mls on $PATH or set lsp.mls.binary.path in Zed settings"
-            )
-        })?;
-        let requirements = compat::requirements(|path| worktree.read_text_file(path).ok());
-        let ranges = compat::ranges(&requirements);
-
-        let binary = match self.catalog(id)? {
-            Ok(catalog) => {
-                let version = catalog
-                    .select(&ranges, |_| true)
-                    .ok_or("mach-lsp publishes no release to install")?
-                    .to_string();
-                install_version(id, &version, &target)?
-            }
-            // offline: choose among what is already installed
-            Err(e) => installed_binary(&target, &ranges).ok_or_else(|| {
-                format!("could not fetch the {} release catalog: {e}", install::REPO)
-            })?,
+fn clear_downloads() {
+    let Ok(entries) = fs::read_dir(".") else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
         };
-        let dir = binary.split('/').next().unwrap_or_default().to_string();
-        let _ = fs::write(format!("{dir}/{}", install::LAST_USED), "");
-        self.used.insert(dir);
-        prune_installs(&self.used);
-        Ok(binary)
-    }
-
-    // the outer error is a defect in what mach-lsp published, the inner one an unreachable GitHub
-    fn catalog(&mut self, id: &LanguageServerId) -> Result<std::result::Result<&Catalog, String>> {
-        if self.catalog.is_none() {
-            zed::set_language_server_installation_status(
-                id,
-                &LanguageServerInstallationStatus::CheckingForUpdate,
-            );
-            match fetch_catalog()? {
-                Ok(catalog) => self.catalog = Some(catalog),
-                Err(unreachable) => return Ok(Err(unreachable)),
-            }
+        if !is_download(&name) {
+            continue;
         }
-        Ok(Ok(self.catalog.as_ref().expect("catalog was just set")))
-    }
-}
-
-// RELEASES.json from the latest release, saved for offline starts
-fn fetch_catalog() -> Result<std::result::Result<Catalog, String>> {
-    let latest = zed::latest_github_release(
-        install::REPO,
-        GithubReleaseOptions {
-            require_assets: true,
-            pre_release: false,
-        },
-    );
-    let latest = match latest {
-        Ok(latest) => latest,
-        Err(unreachable) => return Ok(Err(unreachable)),
-    };
-    let version = install::version_of(&latest.version);
-    let asset = latest
-        .assets
-        .iter()
-        .find(|a| a.name == compat::RELEASES)
-        .ok_or_else(|| {
-            format!(
-                "mach-lsp {} publishes no {} asset",
-                latest.version,
-                compat::RELEASES
-            )
-        })?;
-    let partial = format!("{SAVED_CATALOG}.partial");
-    if let Err(unreachable) = zed::download_file(
-        &asset.download_url,
-        &partial,
-        DownloadedFileType::Uncompressed,
-    ) {
-        return Ok(Err(unreachable));
-    }
-    let json = fs::read_to_string(&partial).map_err(|e| format!("reading {partial}: {e}"));
-    let _ = fs::remove_file(&partial);
-    let json = json?;
-    let catalog = Catalog::parse(&json, version)?;
-    let _ = fs::write(SAVED_CATALOG, &json);
-    Ok(Ok(catalog))
-}
-
-fn install_version(
-    id: &LanguageServerId,
-    version: &str,
-    target: &install::Target,
-) -> Result<String> {
-    let binary = format!("{}/{}", install::install_dir(version), target.binary);
-    if is_file(&binary) {
-        return Ok(binary);
-    }
-    let release = zed::github_release_by_tag_name(install::REPO, &format!("v{version}"))?;
-    install_release(id, &release, target)
-}
-
-fn install_release(
-    id: &LanguageServerId,
-    release: &zed::GithubRelease,
-    target: &install::Target,
-) -> Result<String> {
-    let version = install::version_of(&release.version);
-    let dir = install::install_dir(version);
-    let binary = format!("{dir}/{}", target.binary);
-    if is_file(&binary) {
-        return Ok(binary);
-    }
-
-    let asset_name = install::asset_name(version, target);
-    let url_of = |name: &str| {
-        release
-            .assets
-            .iter()
-            .find(|a| a.name == name)
-            .map(|a| a.download_url.clone())
-            .ok_or_else(|| format!("mach-lsp {} has no {name} asset", release.version))
-    };
-    let archive_url = url_of(&asset_name)?;
-
-    zed::set_language_server_installation_status(
-        id,
-        &LanguageServerInstallationStatus::Downloading,
-    );
-    let staging = install::staging_dir(version);
-    let _ = fs::remove_dir_all(&staging);
-    fs::create_dir_all(&staging).map_err(|e| format!("could not create {staging}: {e}"))?;
-
-    zed::download_file(&archive_url, &staging, target.archive.file_type())?;
-    if !is_file(&format!("{staging}/{}", target.binary)) {
-        return Err(format!("{asset_name} has no {}", target.binary));
-    }
-
-    // the rename is the commit point, so a complete install dir always holds a whole binary
-    let _ = fs::remove_dir_all(&dir);
-    fs::rename(&staging, &dir).map_err(|e| format!("could not install {dir}: {e}"))?;
-    zed::make_file_executable(&binary)?;
-    Ok(binary)
-}
-
-// the best installed binary, chosen with the saved catalog when there is one
-fn installed_binary(target: &install::Target, ranges: &[semver::Range]) -> Option<String> {
-    let dirs: Vec<String> = work_dir_names()
-        .into_iter()
-        .filter(|name| is_file(&format!("{name}/{}", target.binary)))
-        .collect();
-    let saved = fs::read_to_string(SAVED_CATALOG)
-        .ok()
-        .and_then(|json| Catalog::from_json(&json).ok());
-    let dir = match saved {
-        Some(catalog) => install::install_dir(
-            catalog.select(ranges, |mls| dirs.contains(&install::install_dir(mls)))?,
-        ),
-        None => install::newest_installed(dirs.iter().map(String::as_str))?.to_string(),
-    };
-    Some(format!("{dir}/{}", target.binary))
-}
-
-fn prune_installs(in_use: &HashSet<String>) {
-    let now = SystemTime::now();
-    for name in work_dir_names() {
-        let last_used = fs::metadata(format!("{name}/{}", install::LAST_USED))
-            .or_else(|_| fs::metadata(&name))
-            .and_then(|m| m.modified())
-            .ok();
-        let idle = last_used.and_then(|t| now.duration_since(t).ok());
-        if install::prunable(&name, in_use.contains(&name), idle) {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             let _ = fs::remove_dir_all(&name);
+        } else {
+            let _ = fs::remove_file(&name);
         }
     }
 }
 
-fn work_dir_names() -> Vec<String> {
-    fs::read_dir(".")
-        .map(|entries| {
-            entries
-                .flatten()
-                .filter_map(|e| e.file_name().into_string().ok())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn is_file(path: &str) -> bool {
-    fs::metadata(path).is_ok_and(|m| m.is_file())
+// the command that starts the server: the settings' binary, else the compiler on $PATH, with
+// the settings' arguments when they give any
+fn command_of(
+    configured: Option<String>,
+    on_path: Option<String>,
+    arguments: Option<Vec<String>>,
+) -> Result<(String, Vec<String>)> {
+    let command = configured.or(on_path).ok_or(
+        "mach was not found on $PATH. Install the Mach compiler from \
+         https://github.com/briar-systems/mach/releases, or set lsp.mach-lsp.binary.path \
+         in Zed settings",
+    )?;
+    Ok((
+        command,
+        arguments.unwrap_or_else(|| vec![SERVE.to_string()]),
+    ))
 }
 
 impl zed::Extension for MachExtension {
     fn new() -> Self {
-        MachExtension::default()
+        clear_downloads();
+        MachExtension
     }
 
-    // resolution order: lsp.mls.binary settings, then $PATH, then a downloaded release
+    // the server is the installed compiler, so nothing is downloaded
     fn language_server_command(
         &mut self,
         language_server_id: &LanguageServerId,
@@ -249,18 +70,11 @@ impl zed::Extension for MachExtension {
         let binary = LspSettings::for_worktree(language_server_id.as_ref(), worktree)
             .ok()
             .and_then(|s| s.binary);
-        let args = binary
-            .as_ref()
-            .and_then(|b| b.arguments.clone())
-            .unwrap_or_default();
-
-        let command = match binary.and_then(|b| b.path) {
-            Some(path) => path,
-            None => match worktree.which("mls") {
-                Some(path) => path,
-                None => self.downloaded_binary(language_server_id, worktree)?,
-            },
+        let (configured, arguments) = match binary {
+            Some(binary) => (binary.path, binary.arguments),
+            None => (None, None),
         };
+        let (command, args) = command_of(configured, worktree.which("mach"), arguments)?;
         Ok(Command {
             command,
             args,
@@ -270,3 +84,48 @@ impl zed::Extension for MachExtension {
 }
 
 zed::register_extension!(MachExtension);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn some(text: &str) -> Option<String> {
+        Some(text.to_string())
+    }
+
+    #[test]
+    fn the_compiler_on_path_serves() {
+        let (command, args) = command_of(None, some("/usr/bin/mach"), None).unwrap();
+        assert_eq!(command, "/usr/bin/mach");
+        assert_eq!(args, ["lsp"]);
+    }
+
+    #[test]
+    fn a_configured_binary_wins() {
+        let (command, args) = command_of(some("/opt/mach"), some("/usr/bin/mach"), None).unwrap();
+        assert_eq!(command, "/opt/mach");
+        assert_eq!(args, ["lsp"]);
+    }
+
+    #[test]
+    fn configured_arguments_replace_the_default() {
+        let given = Some(vec!["lsp".to_string(), "--worker".to_string()]);
+        let (_, args) = command_of(None, some("mach"), given).unwrap();
+        assert_eq!(args, ["lsp", "--worker"]);
+    }
+
+    #[test]
+    fn no_compiler_is_an_error_that_names_the_setting() {
+        let refused = command_of(None, None, None).unwrap_err();
+        assert!(refused.contains("lsp.mach-lsp.binary.path"));
+    }
+
+    #[test]
+    fn only_earlier_downloads_are_cleared() {
+        assert!(is_download("mls-3.3.0"));
+        assert!(is_download("mls-3.3.0.partial"));
+        assert!(is_download("releases.json"));
+        assert!(is_download("releases.json.partial"));
+        assert!(!is_download("mach"));
+    }
+}
