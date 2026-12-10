@@ -9,6 +9,7 @@
 - **Auto-indentation** for blocks, records, unions, tags, initializer lists, parameter and argument lists, decorators, and `asm` bodies
 - **Bracket matching** for `{}`, `[]`, `()` and `#[ ]`, and auto-closing for `{}`, `[]`, `()`, `""`, `''`
 - **Comment toggling** with `#`
+- **mirl** (`.mirl`), the text form of [mirl](https://github.com/briar-systems/mirl)'s IR that mach's `--emit ir` writes: highlighting of its keywords, types, opcodes, attributes, literals, labels and values, an outline of its functions, their blocks, structures and globals, indentation and bracket matching, via the mirl grammar in mach-tree-sitter
 - **LSP integration** with `mach lsp`, the language server in the [Mach compiler](https://github.com/briar-systems/mach) you have installed
 
 ## Installation

@@ -22,6 +22,10 @@ jobs:
       - run: cargo test
 
   queries:
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [mach, mirl]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -30,9 +34,10 @@ jobs:
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'PY'
           import tomllib
-          g = tomllib.load(open("extension.toml", "rb"))["grammars"]["mach"]
+          g = tomllib.load(open("extension.toml", "rb"))["grammars"]["${{ matrix.language }}"]
           print(f"repository={g['repository'].removeprefix('https://github.com/')}")
           print(f"rev={g['rev']}")
+          print(f"path={g.get('path', '.')}")
           PY
       - uses: actions/checkout@v6
         with:
@@ -46,9 +51,9 @@ jobs:
         working-directory: .grammar
       - name: queries compile against the grammar
         run: |
-          for q in languages/mach/*.scm; do
+          for q in languages/${{ matrix.language }}/*.scm; do
             echo "$q"
-            .grammar/node_modules/.bin/tree-sitter query --quiet --grammar-path .grammar "$q" .grammar/test/highlight/*.mach
+            .grammar/node_modules/.bin/tree-sitter query --quiet --grammar-path .grammar/${{ steps.grammar.outputs.path }} "$q" .grammar/test/highlight/*.${{ matrix.language }}
           done
 
   gate:
