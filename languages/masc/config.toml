@@ -1,0 +1,20 @@
+name = "masc"
+grammar = "masc"
+path_suffixes = ["masc"]
+# `#` on x86 and risc-v, `//` on aarch64, `;;` on webassembly. toggling a
+# comment writes the first
+line_comments = ["# ", "// ", ";; "]
+block_comment = ["/* ", " */"]
+
+# masc writes its listings with a tab before each statement
+tab_size = 8
+hard_tabs = true
+
+brackets = [
+  { start = "{", end = "}", close = true, newline = false },
+  { start = "[", end = "]", close = true, newline = false },
+  { start = "(", end = ")", close = true, newline = false },
+  { start = "\"", end = "\"", close = true, newline = false, not_in = ["string", "comment"] },
+]
+
+word_characters = ["_", ".", "$", "%"]

@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [mach, mirl]
+        language: [mach, mirl, masc]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
