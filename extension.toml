@@ -17,7 +17,7 @@ path = "mirl"
 
 [grammars.masc]
 repository = "https://github.com/briar-systems/mach-tree-sitter"
-rev = "f00d083306773b4514555ba9959c81de5c44b42b"
+rev = "9229e25a6b1c9a1a3079cc6b198b50f786531b3b"
 path = "masc"
 
 [language_servers.mach-lsp]
