@@ -10,6 +10,7 @@
 - **Bracket matching** for `{}`, `[]`, `()` and `#[ ]`, and auto-closing for `{}`, `[]`, `()`, `""`, `''`
 - **Comment toggling** with `#`
 - **mirl** (`.mirl`), the text form of [mirl](https://github.com/briar-systems/mirl)'s IR that mach's `--emit ir` writes: highlighting of its keywords, types, opcodes, attributes, literals, labels and values, an outline of its functions, their blocks, structures and globals, indentation and bracket matching, via the mirl grammar in mach-tree-sitter
+- **masc** (`.masc`), [masc](https://github.com/briar-systems/masc)'s assembly source that mach's `--emit asm` writes, for x86, AArch64, RISC-V, SPIR-V and WebAssembly: highlighting of its mnemonics, directives, labels, registers, operand words, relocation specifiers, literals and comments, an outline of the symbols it defines, indentation and bracket matching, via the masc grammar in mach-tree-sitter
 - **LSP integration** with `mach lsp`, the language server in the [Mach compiler](https://github.com/briar-systems/mach) you have installed
 
 ## Installation

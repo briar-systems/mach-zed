@@ -15,6 +15,11 @@ repository = "https://github.com/briar-systems/mach-tree-sitter"
 rev = "6855edaca432e9471d652ac7de71306b203ceaa2"
 path = "mirl"
 
+[grammars.masc]
+repository = "https://github.com/briar-systems/mach-tree-sitter"
+rev = "f00d083306773b4514555ba9959c81de5c44b42b"
+path = "masc"
+
 [language_servers.mach-lsp]
 name = "Mach Language Server"
 languages = ["Mach"]
