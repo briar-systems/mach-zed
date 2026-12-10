@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-10
+
+### Added
+- A `mirl` language for `.mirl` files, with the mirl grammar from
+  mach-tree-sitter (#77). Highlights cover keywords, types, opcodes (by
+  position), callees, labels and branch targets, values and parameters,
+  attributes, literals, comments, inline assembly and the debug table. The
+  outline lists functions and the labels of their blocks, structures, unions,
+  globals and the debug table.
+- A `masc` language for `.masc` files, the assembly listings mach's
+  `--emit asm` writes, with the masc grammar from mach-tree-sitter (#79).
+  Highlights cover mnemonics and directives, x86 prefixes and encoding forms
+  such as `{vex3}`, labels and numbered label references, registers and operand
+  words such as `qword ptr` and `lsl`, specifiers such as `@PLT`, `:lo12:` and
+  `%hi(...)`, AArch64's `#` immediates, literals, comments, SPIR-V ids, and the
+  WebAssembly text's list heads, instructions, value types and `$` names. The
+  outline lists the symbols a listing defines, without the assembler's
+  temporaries or numbered labels. Toggling a comment writes `#`, as on x86 and
+  RISC-V. Tabs are hard and 8 wide, as masc writes its listings.
+
 ## [0.12.0] - 2026-12-04
 
 ### Changed
