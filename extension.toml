@@ -10,6 +10,11 @@ repository = "https://github.com/briar-systems/mach-zed"
 repository = "https://github.com/briar-systems/mach-tree-sitter"
 rev = "5ac6f8c8f8fffe7672afb9102d8eeee8956feaa8"
 
+[grammars.mirl]
+repository = "https://github.com/briar-systems/mach-tree-sitter"
+rev = "6855edaca432e9471d652ac7de71306b203ceaa2"
+path = "mirl"
+
 [language_servers.mach-lsp]
 name = "Mach Language Server"
 languages = ["Mach"]
